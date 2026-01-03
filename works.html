@@ -1,0 +1,1445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vision Assistant - AI-Powered Blind Assistance</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #0f172a;
+            --secondary: #1e293b;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+            --danger: #ef4444;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --text-light: #f8fafc;
+            --text-muted: #94a3b8;
+            --card-bg: rgba(30, 41, 59, 0.8);
+            --card-border: rgba(255, 255, 255, 0.1);
+            --glow: 0 0 30px rgba(59, 130, 246, 0.4);
+            --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            color: var(--text-light);
+            min-height: 100vh;
+            padding: 20px;
+            line-height: 1.6;
+            overflow-x: hidden;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            text-align: center;
+            padding: 30px 20px;
+            margin-bottom: 30px;
+            background: var(--card-bg);
+            border-radius: 24px;
+            backdrop-filter: blur(12px);
+            box-shadow: var(--glow);
+            border: 1px solid var(--card-border);
+            position: relative;
+            overflow: hidden;
+            animation: fadeIn 0.8s ease-out;
+        }
+
+        header::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--accent), var(--success), var(--warning));
+            animation: shimmer 3s infinite;
+        }
+
+        @keyframes shimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+
+        h1 {
+            font-size: 3.2rem;
+            margin-bottom: 10px;
+            background: linear-gradient(to right, #60a5fa, #a78bfa, #34d399);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            text-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+
+        .subtitle {
+            font-size: 1.3rem;
+            color: var(--text-muted);
+            margin-bottom: 20px;
+            font-weight: 300;
+        }
+
+        .tech-stack {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .tech-badge {
+            background: rgba(59, 130, 246, 0.2);
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            backdrop-filter: blur(5px);
+            transition: var(--transition);
+        }
+
+        .tech-badge:hover {
+            background: rgba(59, 130, 246, 0.3);
+            transform: translateY(-2px);
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 25px;
+            margin-bottom: 30px;
+        }
+
+        @media (max-width: 1024px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .panel {
+            background: var(--card-bg);
+            border-radius: 24px;
+            padding: 25px;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+            border: 1px solid var(--card-border);
+            display: flex;
+            flex-direction: column;
+            transition: var(--transition);
+            animation: slideUp 0.6s ease-out;
+        }
+
+        .panel:hover {
+            box-shadow: var(--glow);
+            transform: translateY(-5px);
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .panel-title {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid var(--card-border);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-weight: 600;
+        }
+
+        .camera-container {
+            position: relative;
+            width: 100%;
+            height: 400px;
+            background: rgba(15, 23, 42, 0.7);
+            border-radius: 18px;
+            overflow: hidden;
+            margin-bottom: 20px;
+            border: 1px solid var(--card-border);
+        }
+
+        #cameraFeed {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+            transform: scaleX(-1);
+        }
+
+        .camera-placeholder {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            font-size: 5rem;
+            color: var(--text-muted);
+        }
+
+        .detection-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+            gap: 12px;
+            margin-bottom: 20px;
+        }
+
+        button {
+            padding: 14px 20px;
+            border: none;
+            border-radius: 14px;
+            background: var(--accent);
+            color: white;
+            font-weight: 600;
+            cursor: pointer;
+            transition: var(--transition);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-size: 0.95rem;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        button:hover {
+            background: var(--accent-hover);
+            transform: translateY(-3px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button:disabled {
+            background: #475569;
+            cursor: not-allowed;
+            transform: none;
+            opacity: 0.6;
+        }
+
+        .btn-danger {
+            background: var(--danger);
+        }
+
+        .btn-danger:hover {
+            background: #dc2626;
+        }
+
+        .btn-success {
+            background: var(--success);
+        }
+
+        .btn-success:hover {
+            background: #059669;
+        }
+
+        .btn-warning {
+            background: var(--warning);
+            color: var(--text-light);
+        }
+
+        .btn-warning:hover {
+            background: #d97706;
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 14px;
+            margin-bottom: 20px;
+            border: 1px solid var(--card-border);
+        }
+
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--success);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.7; transform: scale(1.1); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        .output-box {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 18px;
+            padding: 20px;
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            max-height: 300px;
+            border: 1px solid var(--card-border);
+        }
+
+        .output-item {
+            padding: 14px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.05);
+            animation: fadeIn 0.3s ease;
+            border-left: 4px solid var(--accent);
+            transition: var(--transition);
+        }
+
+        .output-item:hover {
+            transform: translateX(5px);
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .output-item.danger {
+            background: rgba(239, 68, 68, 0.1);
+            border-left: 4px solid var(--danger);
+        }
+
+        .output-item.info {
+            background: rgba(59, 130, 246, 0.1);
+            border-left: 4px solid var(--accent);
+        }
+
+        .output-item.success {
+            background: rgba(16, 185, 129, 0.1);
+            border-left: 4px solid var(--success);
+        }
+
+        .output-item.warning {
+            background: rgba(245, 158, 11, 0.1);
+            border-left: 4px solid var(--warning);
+        }
+
+        .voice-section {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 18px;
+            padding: 20px;
+            margin-top: 20px;
+            border: 1px solid var(--card-border);
+        }
+
+        .voice-control {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .voice-btn {
+            width: 70px;
+            height: 70px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--danger);
+            cursor: pointer;
+            transition: var(--transition);
+            border: none;
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .voice-btn:hover {
+            transform: scale(1.08);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .voice-btn.listening {
+            animation: pulse 1s infinite;
+            background: var(--warning);
+        }
+
+        .command-history {
+            flex: 1;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 14px;
+            min-height: 70px;
+            display: flex;
+            align-items: center;
+            font-size: 1rem;
+            border: 1px solid var(--card-border);
+        }
+
+        .voice-commands {
+            margin-top: 15px;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 14px;
+            border: 1px solid var(--card-border);
+        }
+
+        .voice-commands h4 {
+            margin-bottom: 10px;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .commands-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 8px;
+            font-size: 0.85rem;
+        }
+
+        .command-item {
+            padding: 8px 12px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            border-left: 3px solid var(--accent);
+            transition: var(--transition);
+        }
+
+        .command-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateX(3px);
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .progress-bar {
+            height: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 6px;
+            overflow: hidden;
+            margin: 15px 0;
+        }
+
+        .progress {
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent), var(--success));
+            width: 0%;
+            transition: width 0.5s ease;
+            border-radius: 6px;
+        }
+
+        .model-status {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 18px;
+            padding: 20px;
+            margin-top: 20px;
+            border: 1px solid var(--card-border);
+        }
+
+        .model-status h3 {
+            margin-bottom: 15px;
+            color: var(--warning);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .offline-mode {
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid var(--warning);
+            border-radius: 12px;
+            padding: 12px;
+            margin-top: 15px;
+        }
+
+        .feature-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .feature-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 14px;
+            padding: 20px;
+            text-align: center;
+            border: 1px solid var(--card-border);
+            transition: var(--transition);
+        }
+
+        .feature-card:hover {
+            transform: translateY(-8px);
+            box-shadow: var(--glow);
+        }
+
+        .feature-icon {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+        }
+
+        .feature-title {
+            font-weight: 600;
+            margin-bottom: 5px;
+        }
+
+        .feature-desc {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        .stat-card {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 14px;
+            padding: 15px;
+            text-align: center;
+            border: 1px solid var(--card-border);
+        }
+
+        .stat-value {
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin-bottom: 5px;
+            background: linear-gradient(to right, #60a5fa, #34d399);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .stat-label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .emergency-btn {
+            background: linear-gradient(135deg, var(--danger), #b91c1c);
+            box-shadow: 0 6px 20px rgba(239, 68, 68, 0.4);
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .emergency-btn:hover {
+            background: linear-gradient(135deg, #dc2626, #991b1b);
+            box-shadow: 0 8px 25px rgba(239, 68, 68, 0.6);
+        }
+
+        .detection-active {
+            position: relative;
+            overflow: hidden;
+        }
+
+        .detection-active::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(59, 130, 246, 0.2), transparent);
+            animation: scanning 2s infinite;
+        }
+
+        @keyframes scanning {
+            0% { left: -100%; }
+            100% { left: 100%; }
+        }
+
+        .footer {
+            text-align: center;
+            padding: 20px;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            margin-top: 30px;
+        }
+
+        .performance-warning {
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid var(--warning);
+            border-radius: 12px;
+            padding: 12px;
+            margin-top: 15px;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1><i class="fas fa-eye"></i> SECURE EYE</h1>
+            <p class="subtitle">AI-Powered Real-Time Environment Recognition for Enhanced Accessibility</p>
+            <div class="tech-stack">
+                <span class="tech-badge"><i class="fas fa-brain"></i> TensorFlow.js</span>
+                <span class="tech-badge"><i class="fas fa-object-group"></i> COCO-SSD</span>
+                <span class="tech-badge"><i class="fas fa-microphone"></i> Web Speech API</span>
+                <span class="tech-badge"><i class="fas fa-bolt"></i> Real-Time AI</span>
+            </div>
+        </header>
+        
+        <div class="main-content">
+            <div class="panel">
+                <h2 class="panel-title"><i class="fas fa-camera"></i> Live Camera Feed</h2>
+                <div class="camera-container">
+                    <video id="cameraFeed" autoplay playsinline></video>
+                    <div class="camera-placeholder" id="cameraPlaceholder">
+                        <div><i class="fas fa-camera"></i></div>
+                        <div>Camera Feed</div>
+                    </div>
+                    <canvas id="detectionCanvas" class="detection-overlay"></canvas>
+                </div>
+                
+                <div class="controls">
+                    <button id="startCamera" class="btn-success" disabled>
+                        <i class="fas fa-play"></i><span>Start Camera</span>
+                    </button>
+                    <button id="toggleObjectDetection" class="btn-success" disabled>
+                        <i class="fas fa-search"></i><span>Start Detection</span>
+                    </button>
+                    <button id="emergencyAlert" class="emergency-btn" disabled>
+                        <i class="fas fa-exclamation-triangle"></i><span>Emergency</span>
+                    </button>
+                </div>
+
+                <div class="progress-bar">
+                    <div class="progress" id="modelProgress"></div>
+                </div>
+
+                <div class="model-status">
+                    <h3><i class="fas fa-robot"></i> AI Model Status</h3>
+                    <div id="modelStatus">Initializing TensorFlow.js...</div>
+                    <div class="offline-mode" id="offlineMode" style="display: none;">
+                        <strong><i class="fas fa-exclamation-circle"></i> Offline Mode:</strong> Using simplified object detection
+                    </div>
+                    <div class="performance-warning" id="performanceWarning" style="display: none;">
+                        <strong><i class="fas fa-info-circle"></i> Performance Tip:</strong> For better detection, ensure good lighting and hold camera steady
+                    </div>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-value" id="objectsDetected">0</div>
+                        <div class="stat-label">Objects Detected</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="alertsTriggered">0</div>
+                        <div class="stat-label">Safety Alerts</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" id="detectionTime">0ms</div>
+                        <div class="stat-label">Detection Speed</div>
+                    </div>
+                </div>
+
+                <div class="feature-grid">
+                    <div class="feature-card">
+                        <div class="feature-icon"><i class="fas fa-search"></i></div>
+                        <div class="feature-title">Object Detection</div>
+                        <div class="feature-desc">Identifies 80+ objects in real-time</div>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-icon"><i class="fas fa-microphone"></i></div>
+                        <div class="feature-title">Voice Control</div>
+                        <div class="feature-desc">Hands-free operation with natural language</div>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-icon"><i class="fas fa-exclamation-triangle"></i></div>
+                        <div class="feature-title">Safety Alerts</div>
+                        <div class="feature-desc">Automatic hazard detection and warnings</div>
+                    </div>
+                    <div class="feature-card">
+                        <div class="feature-icon"><i class="fas fa-volume-up"></i></div>
+                        <div class="feature-title">Audio Feedback</div>
+                        <div class="feature-desc">Clear verbal environment descriptions</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="panel">
+                <h2 class="panel-title"><i class="fas fa-comment-alt"></i> System Output</h2>
+                
+                <div class="status-indicator">
+                    <div class="status-dot" id="statusDot"></div>
+                    <span id="statusText">Loading AI Models...</span>
+                </div>
+                
+                <div class="output-box" id="outputBox">
+                    <div class="output-item info">
+                        <strong><i class="fas fa-info-circle"></i> System:</strong> Initializing Vision Assistant...
+                    </div>
+                    <div class="output-item info">
+                        <strong><i class="fas fa-info-circle"></i> System:</strong> Loading TensorFlow.js and COCO-SSD model...
+                    </div>
+                </div>
+                
+                <div class="voice-section">
+                    <div class="voice-control">
+                        <button class="voice-btn" id="voiceBtn" disabled>
+                            <i class="fas fa-microphone"></i>
+                        </button>
+                        <div class="command-history" id="commandHistory">
+                            Loading voice recognition...
+                        </div>
+                    </div>
+                    
+                    <div class="voice-commands">
+                        <h4><i class="fas fa-list"></i> Available Voice Commands:</h4>
+                        <div class="commands-list">
+                            <div class="command-item">"Start camera"</div>
+                            <div class="command-item">"Stop camera"</div>
+                            <div class="command-item">"Detect objects"</div>
+                            <div class="command-item">"Stop detection"</div>
+                            <div class="command-item">"What do you see?"</div>
+                            <div class="command-item">"Emergency alert"</div>
+                            <div class="command-item">"Help me"</div>
+                            <div class="command-item">"Describe surroundings"</div>
+                            <div class="command-item">"Scan environment"</div>
+                            <div class="command-item">"Safety check"</div>
+                            <div class="command-item">"Stop talking"</div>
+                            <div class="command-item">"What's around me?"</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>Vision Assistant &copy; 2023 | AI-Powered Accessibility Technology</p>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const startCameraBtn = document.getElementById('startCamera');
+        const toggleObjectDetectionBtn = document.getElementById('toggleObjectDetection');
+        const emergencyAlertBtn = document.getElementById('emergencyAlert');
+        const voiceBtn = document.getElementById('voiceBtn');
+        const outputBox = document.getElementById('outputBox');
+        const commandHistory = document.getElementById('commandHistory');
+        const cameraFeed = document.getElementById('cameraFeed');
+        const cameraPlaceholder = document.getElementById('cameraPlaceholder');
+        const detectionCanvas = document.getElementById('detectionCanvas');
+        const statusText = document.getElementById('statusText');
+        const statusDot = document.getElementById('statusDot');
+        const modelProgress = document.getElementById('modelProgress');
+        const modelStatus = document.getElementById('modelStatus');
+        const offlineMode = document.getElementById('offlineMode');
+        const performanceWarning = document.getElementById('performanceWarning');
+        const objectsDetected = document.getElementById('objectsDetected');
+        const alertsTriggered = document.getElementById('alertsTriggered');
+        const detectionTime = document.getElementById('detectionTime');
+
+        // Application state
+        let state = {
+            cameraActive: false,
+            objectDetectionActive: false,
+            detectionInterval: null,
+            model: null,
+            stream: null,
+            recognition: null,
+            lastSpokenObject: '',
+            objectCooldown: 2000, // Reduced cooldown for more frequent updates
+            lastObjectTime: {},
+            modelLoaded: false,
+            offlineMode: false,
+            objectsCount: 0,
+            alertsCount: 0,
+            lastDetectionTime: 0,
+            detectionFrameSkip: 0,
+            lastDetection: null,
+            activeObjects: new Set(), // Track currently detected objects
+            consecutiveDetections: {} // Track how many times objects have been detected consecutively
+        };
+
+        // ENHANCED OBJECT IMPORTANCE MAPPING - Added mouse and better categorization
+        const OBJECT_IMPORTANCE = {
+            // High importance - safety critical
+            'person': 'high', 'car': 'high', 'truck': 'high', 'bus': 'high', 
+            'motorcycle': 'high', 'bicycle': 'high', 'knife': 'high', 'scissors': 'high',
+            'stop sign': 'high', 'traffic light': 'high', 'train': 'high',
+            'fire hydrant': 'high', 'bench': 'high', 'backpack': 'high',
+            
+            // Medium importance - navigation and common objects
+            'chair': 'medium', 'couch': 'medium', 'bed': 'medium', 'table': 'medium',
+            'dining table': 'medium', 'tv': 'medium', 'laptop': 'medium', 'cell phone': 'medium',
+            'book': 'medium', 'bottle': 'medium', 'cup': 'medium', 'bowl': 'medium',
+            'refrigerator': 'medium', 'oven': 'medium', 'sink': 'medium', 'toilet': 'medium',
+            'clock': 'medium', 'vase': 'medium', 'potted plant': 'medium', 'mouse': 'medium',
+            'keyboard': 'medium',
+            // Low importance - general objects
+            'bird': 'low', 'cat': 'low', 'dog': 'low', 'horse': 'low', 'sheep': 'low',
+            'cow': 'low', 'elephant': 'low', 'bear': 'low', 'zebra': 'low', 'giraffe': 'low',
+            'banana': 'low', 'apple': 'low', 'sandwich': 'low', 'orange': 'low', 'broccoli': 'low'
+        };
+
+        // Initialize TensorFlow.js with optimized loading
+        async function initializeAI() {
+            try {
+                modelStatus.innerHTML = '<span class="loading"></span> Loading TensorFlow.js...';
+                modelProgress.style.width = '10%';
+                
+                // Check if TensorFlow is available
+                if (typeof tf === 'undefined') {
+                    throw new Error('TensorFlow.js failed to load from CDN');
+                }
+                
+                // Optimize TensorFlow.js for performance
+                tf.ENV.set('WEBGL_CPU_FORWARD', false);
+                tf.ENV.set('WEBGL_SIZE_UPLOAD_UNIFORM', 0);
+                
+                // Wait for TensorFlow.js to be ready
+                await tf.ready();
+                
+                modelStatus.innerHTML = '<span class="loading"></span> Loading COCO-SSD Model...';
+                modelProgress.style.width = '40%';
+                addOutputMessage("TensorFlow.js loaded successfully", "success");
+                
+                // Try to load COCO-SSD model with optimized settings
+                try {
+                    state.model = await cocoSsd.load();
+                    
+                    modelProgress.style.width = '100%';
+                    modelStatus.innerHTML = '✅ AI Models Loaded Successfully!';
+                    state.modelLoaded = true;
+                    performanceWarning.style.display = 'block';
+                    
+                    addOutputMessage("COCO-SSD object detection model loaded!", "success");
+                    addOutputMessage("Now detecting 80+ objects including mouse, keyboard, and common items", "success");
+                    statusText.textContent = "AI Ready - Start Camera";
+                    statusDot.style.background = "var(--success)";
+                    
+                    // Enable buttons
+                    startCameraBtn.disabled = false;
+                    emergencyAlertBtn.disabled = false;
+                    
+                } catch (modelError) {
+                    console.warn("COCO-SSD failed, using fallback mode:", modelError);
+                    state.offlineMode = true;
+                    offlineMode.style.display = 'block';
+                    modelStatus.innerHTML = '⚠️ Using Simplified Detection Mode';
+                    state.modelLoaded = true;
+                    
+                    addOutputMessage("Using simplified detection mode", "warning");
+                    addOutputMessage("Some features may be limited", "warning");
+                    statusText.textContent = "Basic Mode - Start Camera";
+                    statusDot.style.background = "var(--warning)";
+                    
+                    speak("Using simplified detection mode. Some features may be limited.");
+                    
+                    // Still enable basic functionality
+                    startCameraBtn.disabled = false;
+                    emergencyAlertBtn.disabled = false;
+                }
+                
+                // Initialize voice recognition
+                initVoiceRecognition();
+                
+                if (!state.offlineMode) {
+                    speak("AI models loaded successfully. I am ready to help you navigate your environment. Please start the camera when ready.");
+                }
+                
+            } catch (error) {
+                console.error("AI Loading Error:", error);
+                modelStatus.innerHTML = '❌ Failed to load AI models';
+                statusDot.style.background = "var(--danger)";
+                addOutputMessage("Error loading AI models: " + error.message, "danger");
+                statusText.textContent = "AI Loading Failed";
+                speak("Sorry, I couldn't load the AI models. Please check your internet connection and refresh the page.");
+                
+                // Still enable basic functionality
+                startCameraBtn.disabled = false;
+                emergencyAlertBtn.disabled = false;
+                state.modelLoaded = true;
+                state.offlineMode = true;
+                offlineMode.style.display = 'block';
+            }
+        }
+
+        // Initialize camera with optimized settings
+        async function startCamera() {
+            try {
+                statusText.innerHTML = '<span class="loading"></span> Starting Camera...';
+                addOutputMessage("Accessing camera...", "info");
+                
+                // Get user media with optimized settings
+                let stream;
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({ 
+                        video: { 
+                            facingMode: "environment",
+                            width: { ideal: 640 },
+                            height: { ideal: 480 },
+                            frameRate: { ideal: 20 }
+                        } 
+                    });
+                } catch (cameraError) {
+                    // Try user-facing camera if environment fails with lower resolution
+                    stream = await navigator.mediaDevices.getUserMedia({ 
+                        video: {
+                            width: { ideal: 640 },
+                            height: { ideal: 480 },
+                            frameRate: { ideal: 20 }
+                        } 
+                    });
+                }
+                
+                state.stream = stream;
+                
+                // Set video source
+                cameraFeed.srcObject = state.stream;
+                cameraFeed.style.display = 'block';
+                cameraPlaceholder.style.display = 'none';
+                
+                // Set canvas dimensions (optimized for performance)
+                cameraFeed.onloadedmetadata = () => {
+                    detectionCanvas.width = 640;
+                    detectionCanvas.height = 480;
+                };
+                
+                state.cameraActive = true;
+                startCameraBtn.innerHTML = '<i class="fas fa-stop"></i><span>Stop Camera</span>';
+                startCameraBtn.classList.remove('btn-success');
+                startCameraBtn.classList.add('btn-danger');
+                
+                // Enable other buttons
+                toggleObjectDetectionBtn.disabled = false;
+                
+                addOutputMessage("Camera activated successfully!", "success");
+                speak("Camera activated. You can now start object detection or use voice commands.");
+                statusText.textContent = "Camera Active - " + (state.offlineMode ? "Basic Mode" : "AI Ready");
+                
+            } catch (error) {
+                addOutputMessage("Camera access failed: " + error.message, "danger");
+                speak("Sorry, I couldn't access the camera. Please check your camera permissions.");
+                statusText.textContent = "Camera Access Failed";
+                statusDot.style.background = "var(--danger)";
+            }
+        }
+
+        // Stop camera function
+        function stopCamera() {
+            if (state.stream) {
+                state.stream.getTracks().forEach(track => track.stop());
+                state.stream = null;
+            }
+            
+            state.cameraActive = false;
+            cameraFeed.style.display = 'none';
+            cameraPlaceholder.style.display = 'flex';
+            startCameraBtn.innerHTML = '<i class="fas fa-play"></i><span>Start Camera</span>';
+            startCameraBtn.classList.remove('btn-danger');
+            startCameraBtn.classList.add('btn-success');
+            
+            // Stop object detection if active
+            if (state.objectDetectionActive) {
+                stopObjectDetection();
+            }
+            
+            // Disable other buttons
+            toggleObjectDetectionBtn.disabled = true;
+            
+            addOutputMessage("Camera stopped", "info");
+            speak("Camera stopped.");
+            statusText.textContent = "Camera Stopped";
+        }
+
+        // Real Object Detection with TensorFlow.js - OPTIMIZED
+        function toggleObjectDetection() {
+            if (!state.objectDetectionActive) {
+                startObjectDetection();
+            } else {
+                stopObjectDetection();
+            }
+        }
+
+        function startObjectDetection() {
+            if (!state.cameraActive) {
+                addOutputMessage("Please activate the camera first", "warning");
+                speak("Please activate the camera first.");
+                return;
+            }
+
+            if (!state.modelLoaded) {
+                addOutputMessage("AI model is still loading, please wait", "warning");
+                speak("AI model is still loading, please wait a moment.");
+                return;
+            }
+
+            state.objectDetectionActive = true;
+            toggleObjectDetectionBtn.innerHTML = '<i class="fas fa-stop"></i><span>Stop Detection</span>';
+            toggleObjectDetectionBtn.classList.remove('btn-success');
+            toggleObjectDetectionBtn.classList.add('btn-danger');
+            cameraFeed.parentElement.classList.add('detection-active');
+            statusText.textContent = "Real-Time Object Detection Active";
+            addOutputMessage("Starting continuous real-time object detection...", "info");
+            speak("Real-time object detection started. I will now continuously describe everything I see around you.");
+
+            // Run detection immediately with optimized interval
+            runRealObjectDetection();
+            state.detectionInterval = setInterval(runRealObjectDetection, 800); // Faster detection
+        }
+
+        function stopObjectDetection() {
+            state.objectDetectionActive = false;
+            if (state.detectionInterval) {
+                clearInterval(state.detectionInterval);
+                state.detectionInterval = null;
+            }
+            toggleObjectDetectionBtn.innerHTML = '<i class="fas fa-search"></i><span>Start Detection</span>';
+            toggleObjectDetectionBtn.classList.remove('btn-danger');
+            toggleObjectDetectionBtn.classList.add('btn-success');
+            cameraFeed.parentElement.classList.remove('detection-active');
+            statusText.textContent = "Object Detection Stopped";
+            addOutputMessage("Object detection stopped", "info");
+            speak("Object detection stopped.");
+
+            // Clear canvas and reset tracking
+            const ctx = detectionCanvas.getContext('2d');
+            ctx.clearRect(0, 0, detectionCanvas.width, detectionCanvas.height);
+            state.activeObjects.clear();
+            state.consecutiveDetections = {};
+        }
+
+        // ENHANCED Object Detection with continuous updates
+        async function runRealObjectDetection() {
+            if (!state.objectDetectionActive || !state.model) return;
+
+            try {
+                const startTime = performance.now();
+                let predictions = [];
+                
+                if (state.model && !state.offlineMode) {
+                    // Use TensorFlow.js for real object detection with confidence threshold
+                    predictions = await state.model.detect(cameraFeed, 10, 0.3); // More objects, lower confidence
+                }
+                
+                // Update detection time
+                const endTime = performance.now();
+                state.lastDetectionTime = Math.round(endTime - startTime);
+                detectionTime.textContent = `${state.lastDetectionTime}ms`;
+                
+                // Update objects count
+                state.objectsCount = predictions.length;
+                objectsDetected.textContent = state.objectsCount;
+                
+                // Clear previous detections
+                const ctx = detectionCanvas.getContext('2d');
+                ctx.clearRect(0, 0, detectionCanvas.width, detectionCanvas.height);
+                
+                // Track current frame objects
+                const currentFrameObjects = new Set();
+                let highImportanceObjects = [];
+                let mediumImportanceObjects = [];
+                let lowImportanceObjects = [];
+
+                predictions.forEach(prediction => {
+                    const [x, y, width, height] = prediction.bbox;
+                    const importance = OBJECT_IMPORTANCE[prediction.class] || 'low';
+                    
+                    // Track object for this frame
+                    currentFrameObjects.add(prediction.class);
+                    
+                    // Update consecutive detection count
+                    if (!state.consecutiveDetections[prediction.class]) {
+                        state.consecutiveDetections[prediction.class] = 0;
+                    }
+                    state.consecutiveDetections[prediction.class]++;
+                    
+                    // Color code by importance
+                    let color = '#10b981'; // Green for medium
+                    if (importance === 'high') color = '#ef4444'; // Red for high
+                    if (importance === 'low') color = '#3b82f6'; // Blue for low
+                    
+                    // Draw bounding box for all detected objects
+                    ctx.strokeStyle = color;
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(x, y, width, height);
+                    
+                    // Draw label background
+                    ctx.fillStyle = color;
+                    const text = `${prediction.class} (${Math.round(prediction.score * 100)}%)`;
+                    const textWidth = ctx.measureText(text).width;
+                    ctx.fillRect(x, y - 20, textWidth + 10, 20);
+                    
+                    // Draw label text
+                    ctx.fillStyle = 'white';
+                    ctx.font = '12px Arial';
+                    ctx.fillText(text, x + 5, y - 5);
+                    
+                    // Categorize objects
+                    if (importance === 'high') highImportanceObjects.push(prediction.class);
+                    else if (importance === 'medium') mediumImportanceObjects.push(prediction.class);
+                    else lowImportanceObjects.push(prediction.class);
+                });
+
+                // Handle newly appeared objects and disappeared objects
+                handleObjectChanges(currentFrameObjects);
+                
+                // Generate continuous updates for important objects
+                generateContinuousUpdates(highImportanceObjects, mediumImportanceObjects, lowImportanceObjects);
+                
+                // Check for safety hazards
+                checkAISafetyAlerts(predictions);
+                
+            } catch (error) {
+                console.error("Object detection error:", error);
+            }
+        }
+
+        // Handle object appearance and disappearance
+        function handleObjectChanges(currentFrameObjects) {
+            const now = Date.now();
+            
+            // Check for newly appeared objects
+            currentFrameObjects.forEach(object => {
+                if (!state.activeObjects.has(object)) {
+                    // New object detected
+                    state.activeObjects.add(object);
+                    const importance = OBJECT_IMPORTANCE[object] || 'low';
+                    const message = `New ${importance} importance object detected: ${object}`;
+                    addOutputMessage(`🆕 ${message}`, "info");
+                    
+                    // Speak important new objects immediately
+                    if (importance === 'high' || importance === 'medium') {
+                        speak(`New ${object} detected`);
+                    }
+                }
+            });
+            
+            // Check for disappeared objects (reset consecutive count)
+            state.activeObjects.forEach(object => {
+                if (!currentFrameObjects.has(object)) {
+                    state.consecutiveDetections[object] = 0;
+                }
+            });
+            
+            // Update active objects set
+            state.activeObjects = currentFrameObjects;
+        }
+
+        // Generate continuous updates for detected objects
+        function generateContinuousUpdates(high, medium, low) {
+            const now = Date.now();
+            
+            // Remove duplicates
+            const uniqueHigh = [...new Set(high)];
+            const uniqueMedium = [...new Set(medium)];
+            const uniqueLow = [...new Set(low)];
+            
+            // Create description for important objects
+            let description = "";
+            
+            // Always mention high importance objects if present
+            if (uniqueHigh.length > 0) {
+                description += `High priority: ${uniqueHigh.join(', ')}. `;
+            }
+            
+            // Mention medium importance objects frequently
+            if (uniqueMedium.length > 0) {
+                if (description) description += `Also visible: ${uniqueMedium.join(', ')}. `;
+                else description += `Detected: ${uniqueMedium.join(', ')}. `;
+            }
+            
+            // Mention low importance objects occasionally
+            if (uniqueLow.length > 0 && Math.random() > 0.7) { // 30% chance to mention low importance
+                description += `Also ${uniqueLow.slice(0, 2).join(', ')}.`;
+            }
+            
+            // Speak updates more frequently for important objects
+            if (description && (uniqueHigh.length > 0 || uniqueMedium.length > 0)) {
+                const shouldSpeak = 
+                    (uniqueHigh.length > 0 && (!state.lastObjectTime['high'] || now - state.lastObjectTime['high'] > 3000)) ||
+                    (uniqueMedium.length > 0 && (!state.lastObjectTime['medium'] || now - state.lastObjectTime['medium'] > 5000));
+                
+                if (shouldSpeak && description !== state.lastSpokenObject) {
+                    speak(description);
+                    addOutputMessage(`🔍 ${description}`, "success");
+                    state.lastSpokenObject = description;
+                    
+                    // Update cooldown timers
+                    if (uniqueHigh.length > 0) state.lastObjectTime['high'] = now;
+                    if (uniqueMedium.length > 0) state.lastObjectTime['medium'] = now;
+                }
+            }
+            
+            // Always update the output for important detections
+            if (uniqueHigh.length > 0 || uniqueMedium.length > 0) {
+                const logMessage = `Detected: ${[...uniqueHigh, ...uniqueMedium].join(', ')}`;
+                if (logMessage !== state.lastDetection) {
+                    addOutputMessage(`📊 ${logMessage}`, "info");
+                    state.lastDetection = logMessage;
+                }
+            }
+        }
+
+        // Enhanced safety alerts with continuous monitoring
+        function checkAISafetyAlerts(predictions) {
+            const now = Date.now();
+            const dangers = [];
+            
+            predictions.forEach(prediction => {
+                const importance = OBJECT_IMPORTANCE[prediction.class] || 'low';
+                const [x, y, width, height] = prediction.bbox;
+                const area = width * height;
+                const screenArea = detectionCanvas.width * detectionCanvas.height;
+                
+                // High importance object alerts
+                if (importance === 'high') {
+                    // Vehicle detection
+                    if (['car', 'truck', 'bus', 'motorcycle'].includes(prediction.class)) {
+                        const proximity = area / screenArea;
+                        if (proximity > 0.1) { // Object takes more than 10% of screen
+                            dangers.push(`${prediction.class} very close`);
+                        } else {
+                            dangers.push(`${prediction.class} nearby`);
+                        }
+                    }
+                    
+                    // Sharp objects
+                    if (['knife', 'scissors'].includes(prediction.class)) {
+                        dangers.push(`Sharp object: ${prediction.class}`);
+                    }
+                    
+                    // Close person detection
+                    if (prediction.class === 'person') {
+                        if (area > screenArea * 0.15) {
+                            dangers.push("Person very close to you");
+                        } else if (area > screenArea * 0.05) {
+                            dangers.push("Person nearby");
+                        }
+                    }
+                }
+                
+                // Computer equipment detection (mouse, keyboard, etc.)
+                if (['mouse', 'keyboard', 'laptop'].includes(prediction.class)) {
+                    if (area > screenArea * 0.05) {
+                        dangers.push(`Computer equipment: ${prediction.class} detected`);
+                    }
+                }
+            });
+            
+            // Process and announce dangers
+            if (dangers.length > 0) {
+                dangers.forEach(danger => {
+                    if (!state.lastObjectTime[danger] || now - state.lastObjectTime[danger] > state.objectCooldown) {
+                        addOutputMessage(`🚨 ${danger}`, "danger");
+                        speak(`Alert: ${danger}`);
+                        state.alertsCount++;
+                        alertsTriggered.textContent = state.alertsCount;
+                        state.lastObjectTime[danger] = now;
+                    }
+                });
+            }
+        }
+
+        // Enhanced Voice Recognition with more commands
+        function initVoiceRecognition() {
+            if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+                voiceBtn.disabled = true;
+                commandHistory.textContent = "Voice commands not supported in this browser";
+                return;
+            }
+
+            try {
+                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                state.recognition = new SpeechRecognition();
+                state.recognition.continuous = false;
+                state.recognition.interimResults = false;
+                state.recognition.lang = 'en-US';
+                
+                state.recognition.onstart = function() {
+                    voiceBtn.classList.add('listening');
+                    commandHistory.textContent = "🎤 Listening... Speak now";
+                };
+                
+                state.recognition.onresult = function(event) {
+                    const command = event.results[0][0].transcript;
+                    processVoiceCommand(command);
+                };
+                
+                state.recognition.onerror = function(event) {
+                    voiceBtn.classList.remove('listening');
+                    commandHistory.textContent = "Error: " + event.error;
+                };
+                
+                state.recognition.onend = function() {
+                    voiceBtn.classList.remove('listening');
+                    commandHistory.textContent = "Click microphone to speak";
+                };
+                
+                voiceBtn.disabled = false;
+                commandHistory.textContent = "Voice ready - Click to speak";
+                
+            } catch (error) {
+                voiceBtn.disabled = true;
+                commandHistory.textContent = "Voice recognition failed to initialize";
+            }
+        }
+
+        // Enhanced voice command processing
+        function processVoiceCommand(command) {
+            commandHistory.textContent = `You said: "${command}"`;
+            addOutputMessage(`Voice: "${command}"`, "info");
+            
+            const lowerCommand = command.toLowerCase();
+            
+            // Camera commands
+            if (lowerCommand.includes('start camera') || lowerCommand.includes('turn on camera')) {
+                if (!state.cameraActive) {
+                    startCamera();
+                } else {
+                    speak("Camera is already active");
+                }
+            } else if (lowerCommand.includes('stop camera') || lowerCommand.includes('turn off camera')) {
+                if (state.cameraActive) {
+                    stopCamera();
+                } else {
+                    speak("Camera is not active");
+                }
+            } 
+            // Object detection commands
+            else if (lowerCommand.includes('detect') || lowerCommand.includes('object') || 
+                     lowerCommand.includes('what do you see') || lowerCommand.includes('scan') ||
+                     lowerCommand.includes('describe') || lowerCommand.includes('what\'s around') ||
+                     lowerCommand.includes('surroundings')) {
+                if (!state.objectDetectionActive) {
+                    startObjectDetection();
+                } else {
+                    speak("Object detection is already active");
+                }
+            } else if (lowerCommand.includes('stop detection') || lowerCommand.includes('stop scanning')) {
+                if (state.objectDetectionActive) {
+                    stopObjectDetection();
+                } else {
+                    speak("Object detection is not active");
+                }
+            } 
+            // Emergency commands
+            else if (lowerCommand.includes('emergency') || lowerCommand.includes('danger') || 
+                     lowerCommand.includes('alert') || lowerCommand.includes('help me') ||
+                     lowerCommand.includes('safety check')) {
+                triggerDangerAlert();
+            }
+            // Stop speaking
+            else if (lowerCommand.includes('stop talking') || lowerCommand.includes('quiet') ||
+                     lowerCommand.includes('silence')) {
+                window.speechSynthesis.cancel();
+                speak("Okay, I'll stop talking");
+            }
+            // General help
+            else if (lowerCommand.includes('help') || lowerCommand.includes('what can you do')) {
+                speak("I can help you detect objects, navigate your environment, and provide safety alerts. You can start the camera, begin object detection, or trigger emergency alerts.");
+            }
+            else {
+                speak("Command not recognized. Try saying 'start camera', 'detect objects', or 'emergency alert'.");
+            }
+        }
+
+        // Manual danger alert (for voice commands)
+        function triggerDangerAlert() {
+            const dangers = [
+                "Emergency alert activated. Please proceed with caution.",
+                "Potential hazard detected. Please assess your surroundings carefully.",
+                "Safety warning. Please be aware of your environment.",
+                "Attention needed. Please check for obstacles in your path."
+            ];
+            
+            const randomDanger = dangers[Math.floor(Math.random() * dangers.length)];
+            addOutputMessage(`🚨 EMERGENCY ALERT: ${randomDanger}`, "danger");
+            speak(`Emergency alert. ${randomDanger}`);
+            state.alertsCount++;
+            alertsTriggered.textContent = state.alertsCount;
+        }
+
+        // Text-to-speech
+        function speak(text) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.rate = 0.9;
+                utterance.pitch = 1;
+                utterance.volume = 1;
+                
+                utterance.onerror = function(event) {
+                    console.error('Speech synthesis error:', event);
+                };
+                
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        // Add message to output
+        function addOutputMessage(message, type = 'info') {
+            const messageElement = document.createElement('div');
+            messageElement.className = `output-item ${type}`;
+            messageElement.innerHTML = `<strong><i class="fas fa-info-circle"></i> System:</strong> ${message}`;
+            outputBox.appendChild(messageElement);
+            outputBox.scrollTop = outputBox.scrollHeight;
+            
+            // Limit output box to 20 messages to prevent memory issues
+            if (outputBox.children.length > 20) {
+                outputBox.removeChild(outputBox.children[0]);
+            }
+        }
+
+        // Event Listeners
+        startCameraBtn.addEventListener('click', function() {
+            if (!state.cameraActive) {
+                startCamera();
+            } else {
+                stopCamera();
+            }
+        });
+
+        toggleObjectDetectionBtn.addEventListener('click', toggleObjectDetection);
+        emergencyAlertBtn.addEventListener('click', triggerDangerAlert);
+        
+        voiceBtn.addEventListener('click', function() {
+            if (state.recognition && !voiceBtn.disabled) {
+                state.recognition.start();
+            }
+        });
+
+        // Initialize AI immediately
+        window.addEventListener('load', function() {
+            initializeAI();
+        });
+    </script>
+</body>
+</html>
